@@ -28,6 +28,11 @@ object Extract {
         val notification = sbn.notification ?: return null
         val extras = notification.extras ?: return null
 
+        // WhatsApp posts a roll-up alongside the per-chat notifications, e.g.
+        // title "WhatsApp", text "3 messages from 2 chats". It names no chat and
+        // carries no reply action, so it is noise for every purpose here.
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+
         val calendar = Calendar.getInstance()
         val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
         // Calendar.SUNDAY = 1; ISO counts Monday = 1 … Sunday = 7.
@@ -52,6 +57,9 @@ object Extract {
                 sender = person?.name?.toString() ?: style.user.name?.toString(),
                 text = last?.text?.toString(),
                 isGroup = style.isGroupConversation || conversationTitle != null,
+                // MessagingStyle marks the user's own messages by leaving the
+                // person unset; the sender then falls back to style.user ("You").
+                fromSelf = last != null && person == null,
                 senderUri = person?.uri ?: person?.key,
                 shortcutId = shortcutId,
                 channelId = channelId,

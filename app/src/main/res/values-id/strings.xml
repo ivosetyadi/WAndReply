@@ -12,4 +12,7 @@
     <string name="clear">Bersihkan</string>
     <string name="saved">Aturan tersimpan.</string>
     <string name="log_empty">Belum ada notifikasi yang terlihat.</string>
+    <string name="capture_enabled">Rekam log ke berkas</string>
+    <string name="capture_note">Rekaman menyimpan isi pesan di HP. Matikan setelah aturan selesai disetel.</string>
+    <string name="export_log">Ekspor</string>
 </resources>

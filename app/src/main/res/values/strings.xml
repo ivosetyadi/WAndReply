@@ -13,4 +13,7 @@
     <string name="clear">Clear</string>
     <string name="saved">Rules saved.</string>
     <string name="log_empty">No notifications seen yet.</string>
+    <string name="capture_enabled">Capture log to file</string>
+    <string name="capture_note">Capture holds message text on the device. Turn it off once rules are tuned.</string>
+    <string name="export_log">Export</string>
 </resources>

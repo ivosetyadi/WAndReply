@@ -22,6 +22,7 @@ normal outcome, not a failure.
 |---|---|---|
 | `app` | notification package | `com.whatsapp`, `com.whatsapp.w4b`, Telegram, Signal… |
 | `chat` | `MessagingStyle.conversationTitle` | group name, or contact name for 1:1 |
+| `shortcut` | `Notification.shortcutId` | group JID or contact LID; survives renames |
 | `sender` | `Person.name` of the last message | who spoke inside the group |
 | `senderUri` | `Person.uri` / `Person.key` | may carry `tel:` — **unverified**, see below |
 | `text` | last message body | |
@@ -34,6 +35,11 @@ the service and it does not fall through to "reply anyway".
 
 Behaviour controls: `action` (`reply` or `ignore`), `delayMinSeconds` /
 `delayMaxSeconds` (random within the range), `cooldownSeconds` (per rule, per chat).
+
+The strongest field is `shortcut`. On WhatsApp it is the group's JID for a group
+chat and the contact's LID for a 1:1 chat, and unlike a display name it does not
+change when the group or contact is renamed. The log prints it for every
+notification so it can be read off and pasted into a rule.
 
 Rules are evaluated in order; the first match wins. An `ignore` rule placed above
 the others is the readable way to carve out an exception.
@@ -80,6 +86,25 @@ Android notifications carry a *display name*, not a number. Three cases:
    real number works. Whether WhatsApp does this is **not yet confirmed**; the app
    prints `uri=` in its log screen so you can check on your own device.
 
+## Observe before you arm
+
+Replying and watching are separate switches. With **Replies enabled** off the
+service still reads every notification and records what it would have decided, so
+a phone can sit and watch for days before a single rule is armed. That is the
+intended way to discover the exact chat names, sender names and ids a messenger
+produces on *your* device.
+
+**Capture log to file** additionally appends the log to the app's private storage
+(`files/capture.log`, rolled once at 2 MB). Without it the log is the last 200
+lines in memory and is lost whenever the process restarts — no use for a capture
+that runs overnight.
+
+Read it back over adb:
+
+```
+adb shell run-as io.github.ivosetyadi.wandreply cat files/capture.log
+```
+
 ## Install
 
 1. Build: `./gradlew :app:assembleDebug`
@@ -102,8 +127,15 @@ Known constraints, all inherent to the approach:
 ## Privacy
 
 The app declares **no `INTERNET` permission**. It cannot send anything off the
-device. Message content is never written to disk — the log is in memory only and
-disappears when the process ends. Rules live in `SharedPreferences`.
+device, and that is enforced by the OS rather than by the code being careful.
+
+By default the log is in memory only — the last 200 lines, gone when the process
+ends. Rules live in `SharedPreferences`.
+
+**Capture mode is the exception**: while it is on, log lines including message
+text are appended to the app's private storage. Other apps cannot read it, but it
+does survive reboots. It is off by default; turn it off again once the rules are
+tuned, and press **Clear** to delete the file.
 
 ## Licence
 

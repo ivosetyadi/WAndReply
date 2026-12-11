@@ -12,10 +12,15 @@ private fun incoming(
     sender: String? = "Budi",
     text: String? = "semangat pagi everyone",
     isGroup: Boolean = true,
+    fromSelf: Boolean = false,
     senderUri: String? = null,
+    shortcutId: String? = null,
     minuteOfDay: Int = 9 * 60,
     dayOfWeek: Int = 1,
-) = Incoming(app, chat, sender, text, isGroup, senderUri, null, null, minuteOfDay, dayOfWeek)
+) = Incoming(
+    app, chat, sender, text, isGroup, fromSelf, senderUri, shortcutId, null,
+    minuteOfDay, dayOfWeek
+)
 
 private val morningGreeting = Rule(
     id = "morning-greeting",
@@ -82,6 +87,14 @@ class RuleMatchTest {
         assertFalse(morningGreeting.matches(incoming(app = "org.telegram.messenger")))
     }
 
+    @Test fun `our own outgoing message never matches`() {
+        // WhatsApp notifies on outgoing messages too. Without this guard a rule
+        // loose enough to match its own reply would answer itself forever.
+        val anything = Rule(id = "loop-bait", text = Matcher(MatchMode.CONTAINS, "a"), reply = "a")
+        assertTrue(anything.matches(incoming(text = "a message")))
+        assertFalse(anything.matches(incoming(text = "a message", fromSelf = true)))
+    }
+
     @Test fun `a disabled rule never matches`() {
         assertFalse(morningGreeting.copy(enabled = false).matches(incoming()))
     }
@@ -96,6 +109,37 @@ class RuleMatchTest {
         assertFalse(rule.matches(incoming(senderUri = "tel:+628000000000")))
         // When the messenger supplies no uri, a number-based rule must stay silent.
         assertFalse(rule.matches(incoming(senderUri = null)))
+    }
+}
+
+class ShortcutTest {
+    // Values observed on a real device: a group chat reports the group's JID and a
+    // 1:1 chat reports the contact's LID. Both survive a rename, unlike a name.
+    private val groupJid = "6281234567890-1600000000@g.us"
+
+    @Test fun `matching a group by its jid`() {
+        val rule = Rule(
+            id = "by-jid",
+            shortcut = Matcher(MatchMode.EQUALS, groupJid),
+            text = Matcher(MatchMode.CONTAINS, "semangat pagi"),
+            reply = "Selamat pagi",
+        )
+        assertTrue(rule.matches(incoming(shortcutId = groupJid)))
+        // Same text, different group: must stay silent.
+        assertFalse(rule.matches(incoming(shortcutId = "6289999999999-1600000001@g.us")))
+        // The jid is unknown for this notification, so a jid rule cannot fire.
+        assertFalse(rule.matches(incoming(shortcutId = null)))
+    }
+
+    @Test fun `a jid rule is immune to the group being renamed`() {
+        val rule = Rule(id = "by-jid", shortcut = Matcher(MatchMode.EQUALS, groupJid), reply = "ok")
+        assertTrue(rule.matches(incoming(chat = "Old Name", shortcutId = groupJid)))
+        assertTrue(rule.matches(incoming(chat = "Brand New Name", shortcutId = groupJid)))
+    }
+
+    @Test fun `a shortcut on its own counts as a condition`() {
+        val rule = Rule(id = "by-jid", shortcut = Matcher(MatchMode.EQUALS, groupJid), reply = "ok")
+        assertEquals(emptyList<String>(), rule.validate())
     }
 }
 

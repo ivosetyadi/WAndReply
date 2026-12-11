@@ -29,32 +29,50 @@ class ReplyService : NotificationListenerService() {
     private val lastReply = HashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!Settings.isEnabled(this)) return
-
         val incoming = Extract.from(sbn) ?: return
         if (incoming.text.isNullOrBlank()) return
 
-        val ruleSet = RuleStore.load(this)
-        if (ruleSet.rules.none { it.app.equals(sbn.packageName, ignoreCase = true) }) return
+        // Without a reply action there is nothing this app could ever do with the
+        // notification, and messengers post plenty of those: WhatsApp's own
+        // "Checking for new messages" service notice arrives as an ordinary one.
+        if (Extract.replyAction(sbn) == null) return
 
+        // The body is part of the key, so a new message in the same chat is still
+        // processed while a re-post of the same one is not seen twice.
         val fingerprint = sbn.key + "|" + incoming.text.hashCode()
         val now = System.currentTimeMillis()
         prune(now)
         if (handled.containsKey(fingerprint)) return
+        handled[fingerprint] = now
 
         val describe = buildString {
             append("[${incoming.packageName}] chat=${incoming.chat} sender=${incoming.sender}")
-            append(" group=${incoming.isGroup} text=${incoming.text.take(60)}")
-            // Printed so it can be established on a real device whether WhatsApp
-            // supplies a real number through Person.uri, and whether shortcutId is
-            // stable per chat.
-            incoming.senderUri?.let { append(" uri=$it") }
+            append(" group=${incoming.isGroup} text=${incoming.text.take(80)}")
+            // The id is what rules should match on: a group JID or a contact LID,
+            // both of which survive a rename. Printed so it can be read off and
+            // pasted into a rule.
             incoming.shortcutId?.let { append(" shortcut=$it") }
+            incoming.senderUri?.let { append(" uri=$it") }
         }
 
-        val rule = ruleSet.firstMatch(incoming)
+        if (incoming.fromSelf) {
+            // Logged rather than dropped silently: seeing our own message come back
+            // is the clearest confirmation that a reply actually went out.
+            LogStore.add("self    $describe")
+            return
+        }
+
+        // Observation is deliberately independent of the master switch, so a phone
+        // can watch for days before any rule is armed. Switch off means never
+        // reply; it does not mean look away.
+        if (!Settings.isEnabled(this)) {
+            LogStore.add("off     $describe")
+            return
+        }
+
+        val rule = RuleStore.load(this).firstMatch(incoming)
         if (rule == null) {
-            // The silent path. This is not a failure; it is the normal outcome.
+            // The silent path. Not a failure; the normal outcome.
             LogStore.add("skip    $describe")
             return
         }
@@ -63,14 +81,12 @@ class ReplyService : NotificationListenerService() {
             return
         }
 
-        val cooldownKey = rule.id + "|" + (incoming.chat ?: "")
+        val cooldownKey = rule.id + "|" + (incoming.shortcutId ?: incoming.chat ?: "")
         val since = now - (lastReply[cooldownKey] ?: 0L)
         if (rule.cooldownSeconds > 0 && since < rule.cooldownSeconds * 1000L) {
             LogStore.add("cooldown '${rule.id}' (${since / 1000}s < ${rule.cooldownSeconds}s)  $describe")
             return
         }
-
-        handled[fingerprint] = now
         lastReply[cooldownKey] = now
 
         val delayMs = delayFor(rule)
@@ -125,6 +141,9 @@ class ReplyService : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
+        // The capture file lives in the app's private storage, so the store needs a
+        // context before the first line is written.
+        LogStore.attach(this)
         LogStore.add("— listener connected —")
     }
 
@@ -139,15 +158,26 @@ class ReplyService : NotificationListenerService() {
     }
 }
 
-/** Master switch, kept apart from the rules so it can be flipped quickly. */
+/** Master switches, kept apart from the rules so they can be flipped quickly. */
 object Settings {
     private const val PREFS = "wandreply"
-    private const val KEY = "enabled"
+    private const val ENABLED = "enabled"
+    private const val CAPTURING = "capturing"
 
-    fun isEnabled(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Whether replies may be sent at all. Observation happens either way. */
+    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(ENABLED, false)
 
     fun setEnabled(context: Context, value: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+        prefs(context).edit().putBoolean(ENABLED, value).apply()
+    }
+
+    /** Whether the log is also written to a file. Off by default: it holds message text. */
+    fun isCapturing(context: Context): Boolean = prefs(context).getBoolean(CAPTURING, false)
+
+    fun setCapturing(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(CAPTURING, value).apply()
     }
 }

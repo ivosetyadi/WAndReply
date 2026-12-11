@@ -30,6 +30,21 @@
             android:layout_marginTop="12dp"
             android:text="@string/bot_enabled" />
 
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/capture_switch"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/capture_enabled" />
+
+        <TextView
+            android:id="@+id/capture_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:textSize="12sp"
+            android:text="@string/capture_note" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

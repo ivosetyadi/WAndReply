@@ -52,13 +52,30 @@ data class Incoming(
     val text: String?,
     val isGroup: Boolean,
     /**
+     * True when the last message in the notification was written by the phone's
+     * own user — including a reply this app has just sent.
+     *
+     * WhatsApp posts a notification for outgoing messages too, so without this
+     * flag a slightly loose rule would match its own reply and answer itself,
+     * over and over. Observed on a realme C75 (Android 16): after replying,
+     * a notification arrives with chat="You" and the reply as its text.
+     */
+    val fromSelf: Boolean = false,
+    /**
      * The sender's contact URI, when the messenger fills one in. It may look like
      * `tel:+62...`, which is the only route to a real phone number rather than a
      * display name. Whether WhatsApp populates it is unconfirmed, so it is printed
      * to the in-app log where it can be checked on a real device.
      */
     val senderUri: String? = null,
-    /** Conversation shortcut id: a candidate stable chat identifier that survives renames. */
+    /**
+     * Conversation shortcut id, and on WhatsApp the strongest identifier available.
+     * Measured on a realme C75 (Android 16, WhatsApp Dec 2026):
+     *  - group chats give the group's JID, e.g. `6281234567890-1600000000@g.us`
+     *  - 1:1 chats give the contact's LID, e.g. `100000000000000@lid`
+     * Both are stable when the group or contact is renamed, which display names
+     * are not. Prefer matching on this over [chat] whenever the id is known.
+     */
     val shortcutId: String? = null,
     val channelId: String? = null,
     /** Minutes since midnight on the device, for scheduled rules. */
@@ -125,6 +142,8 @@ data class Rule(
     val enabled: Boolean = true,
     val app: String = "com.whatsapp",
     val chat: Matcher? = null,
+    /** Matched against [Incoming.shortcutId]: a group JID or a contact LID. Survives renames. */
+    val shortcut: Matcher? = null,
     val sender: Matcher? = null,
     /** Matched against [Incoming.senderUri]: the only route to a real number, when available. */
     val senderUri: Matcher? = null,
@@ -141,9 +160,13 @@ data class Rule(
 ) {
     fun matches(incoming: Incoming): Boolean {
         if (!enabled) return false
+        // Never act on our own outgoing messages. This is not configurable: it is
+        // the one condition that turns the app into a loop against itself.
+        if (incoming.fromSelf) return false
         if (!app.equals(incoming.packageName, ignoreCase = true)) return false
         if (onlyGroups != null && onlyGroups != incoming.isGroup) return false
         if (chat != null && !chat.matches(incoming.chat)) return false
+        if (shortcut != null && !shortcut.matches(incoming.shortcutId)) return false
         if (sender != null && !sender.matches(incoming.sender)) return false
         if (senderUri != null && !senderUri.matches(incoming.senderUri)) return false
         if (text != null && !text.matches(incoming.text)) return false
@@ -160,7 +183,8 @@ data class Rule(
         }
         if (app.isBlank()) problems += "app is empty"
         if (action == Action.REPLY &&
-            chat == null && sender == null && senderUri == null && text == null && onlyGroups == null
+            chat == null && shortcut == null && sender == null && senderUri == null &&
+            text == null && onlyGroups == null
         ) {
             problems += "rule '$id' has no condition at all — it would reply to EVERY message"
         }
@@ -169,7 +193,8 @@ data class Rule(
         if (delayMaxSeconds < delayMinSeconds) problems += "delayMaxSeconds is below delayMinSeconds"
         if (cooldownSeconds < 0) problems += "cooldown cannot be negative"
         for ((label, matcher) in listOf(
-            "chat" to chat, "sender" to sender, "senderUri" to senderUri, "text" to text
+            "chat" to chat, "shortcut" to shortcut, "sender" to sender,
+            "senderUri" to senderUri, "text" to text
         )) {
             if (matcher != null && matcher.mode == MatchMode.REGEX &&
                 runCatching { Regex(matcher.value) }.isFailure
@@ -214,7 +239,8 @@ data class RuleSet(val rules: List<Rule> = emptyList()) {
                 Rule(
                     id = "morning-greeting",
                     app = "com.whatsapp",
-                    chat = Matcher(MatchMode.EQUALS, "Exact Group Name"),
+                    // A group JID is exact and survives the group being renamed.
+                    shortcut = Matcher(MatchMode.EQUALS, "6281234567890-1600000000@g.us"),
                     sender = Matcher(MatchMode.EQUALS, "Exact Sender Name"),
                     text = Matcher(MatchMode.CONTAINS, "semangat pagi"),
                     onlyGroups = true,

@@ -17,6 +17,7 @@ class MainActivity : AppCompatActivity() {
         views = ActivityMainBinding.inflate(layoutInflater)
         setContentView(views.root)
 
+        LogStore.attach(this)
         views.rulesInput.setText(RuleStore.readRaw(this))
 
         views.accessButton.setOnClickListener {
@@ -24,6 +25,10 @@ class MainActivity : AppCompatActivity() {
         }
         views.enabledSwitch.setOnCheckedChangeListener { _, checked ->
             Settings.setEnabled(this, checked)
+        }
+        views.captureSwitch.setOnCheckedChangeListener { _, checked ->
+            LogStore.setCapturing(this, checked)
+            showLog()
         }
         views.saveButton.setOnClickListener { save() }
         views.exampleButton.setOnClickListener {
@@ -42,6 +47,7 @@ class MainActivity : AppCompatActivity() {
         views.accessState.text = getString(if (granted) R.string.access_on else R.string.access_off)
         views.accessButton.isEnabled = !granted
         views.enabledSwitch.isChecked = Settings.isEnabled(this)
+        views.captureSwitch.isChecked = Settings.isCapturing(this)
         showLog()
     }
 
