@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gelembung percakapan dengan ekor: balasan. -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,32h40a8,8 0 0 1 8,8v22a8,8 0 0 1 -8,8H52l-14,12v-12h-4a8,8 0 0 1 -8,-8V40a8,8 0 0 1 8,-8z" />
+    <path
+        android:fillColor="#126D61"
+        android:pathData="M44,46h36v5H44zM44,56h24v5H44z" />
+</vector>
