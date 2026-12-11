@@ -4,10 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/**
- * Cara sebuah teks dicocokkan. Semua mode mengabaikan besar-kecil huruf kecuali
- * [ignoreCase] disetel false.
- */
+/** How a piece of text is compared. Case is ignored unless [Matcher.ignoreCase] is false. */
 @Serializable
 enum class MatchMode {
     @SerialName("contains") CONTAINS,
@@ -23,7 +20,7 @@ data class Matcher(
     val value: String,
     val ignoreCase: Boolean = true,
 ) {
-    /** Pola regex disusun sekali saja; pola rusak tidak boleh menjatuhkan service. */
+    /** Compiled once. A malformed pattern must never bring the service down. */
     private val compiled: Regex? by lazy {
         if (mode != MatchMode.REGEX) null
         else runCatching {
@@ -38,59 +35,59 @@ data class Matcher(
             MatchMode.EQUALS -> input.equals(value, ignoreCase)
             MatchMode.STARTS -> input.startsWith(value, ignoreCase)
             MatchMode.ENDS -> input.endsWith(value, ignoreCase)
-            // Pola yang gagal dikompilasi tidak pernah cocok — lebih baik diam
-            // daripada membalas ke chat yang salah.
+            // A pattern that failed to compile never matches. Staying silent beats
+            // replying into the wrong chat.
             MatchMode.REGEX -> compiled?.containsMatchIn(input) ?: false
         }
     }
 }
 
-/** Apa yang berhasil dibaca dari satu notifikasi. */
+/** What could be read out of a single notification. */
 data class Incoming(
     val packageName: String,
-    /** Nama chat seperti tampil di daftar WhatsApp: nama grup, atau nama/nomor kontak. */
+    /** Chat name as shown in the messenger's list: a group name, or a contact name/number. */
     val chat: String?,
-    /** Nama pengirim di dalam grup. Pada chat pribadi biasanya sama dengan [chat]. */
+    /** Sender name within a group. In a 1:1 chat this is usually the same as [chat]. */
     val sender: String?,
     val text: String?,
     val isGroup: Boolean,
     /**
-     * URI kontak pengirim kalau messenger-nya mengisinya — bisa berbentuk
-     * `tel:+62...`. Inilah satu-satunya jalur yang mungkin memberi NOMOR asli,
-     * bukan nama tampilan. Belum dipastikan WhatsApp mengisinya; dicatat ke log
-     * supaya bisa dibuktikan di perangkat.
+     * The sender's contact URI, when the messenger fills one in. It may look like
+     * `tel:+62...`, which is the only route to a real phone number rather than a
+     * display name. Whether WhatsApp populates it is unconfirmed, so it is printed
+     * to the in-app log where it can be checked on a real device.
      */
     val senderUri: String? = null,
-    /** Id pintasan percakapan — kandidat pengenal chat yang stabil, tidak ikut berubah saat nama diganti. */
+    /** Conversation shortcut id: a candidate stable chat identifier that survives renames. */
     val shortcutId: String? = null,
     val channelId: String? = null,
-    /** Menit sejak tengah malam waktu perangkat, untuk aturan berjadwal. */
+    /** Minutes since midnight on the device, for scheduled rules. */
     val minuteOfDay: Int = 0,
-    /** 1 = Senin … 7 = Minggu (ISO). */
+    /** 1 = Monday … 7 = Sunday (ISO). */
     val dayOfWeek: Int = 1,
 )
 
-/** Yang dilakukan saat sebuah aturan cocok. */
+/** What happens when a rule matches. */
 @Serializable
 enum class Action {
-    /** Kirim [Rule.reply]. */
+    /** Send [Rule.reply]. */
     @SerialName("reply") REPLY,
 
     /**
-     * Jangan balas, dan hentikan pencarian. Taruh di atas aturan lain untuk
-     * mengecualikan chat atau pengirim tertentu — lebih mudah dibaca daripada
-     * menyusun pola "semua kecuali".
+     * Send nothing and stop looking. Place one above other rules to carve out an
+     * exception for a chat or a sender; far easier to read than building
+     * "everything except" patterns into each rule.
      */
     @SerialName("ignore") IGNORE,
 }
 
-/** Jendela waktu berlakunya sebuah aturan. */
+/** The window during which a rule applies. */
 @Serializable
 data class Schedule(
-    /** "HH:mm", inklusif. Melewati tengah malam diperbolehkan (mis. 22:00–06:00). */
+    /** "HH:mm", inclusive. Crossing midnight is allowed, e.g. 22:00–06:00. */
     val from: String = "00:00",
     val to: String = "23:59",
-    /** 1 = Senin … 7 = Minggu. Kosong berarti setiap hari. */
+    /** 1 = Monday … 7 = Sunday. Empty means every day. */
     val days: List<Int> = emptyList(),
 ) {
     private fun parse(value: String): Int? {
@@ -111,17 +108,16 @@ data class Schedule(
     }
 
     fun problems(): List<String> = buildList {
-        if (parse(from) == null) add("jam 'from' tidak sah: $from")
-        if (parse(to) == null) add("jam 'to' tidak sah: $to")
-        if (days.any { it !in 1..7 }) add("days hanya boleh 1..7")
+        if (parse(from) == null) add("invalid 'from' time: $from")
+        if (parse(to) == null) add("invalid 'to' time: $to")
+        if (days.any { it !in 1..7 }) add("days must be between 1 and 7")
     }
 }
 
 /**
- * Satu aturan. Semua kolom pencocokan bersifat opsional; yang null berarti
- * "jangan pedulikan". Aturan tanpa satu pun kolom pencocokan sengaja ditolak
- * oleh [validate] — itu akan membalas segalanya, persis kesalahan yang membuat
- * aplikasi sejenis tidak bisa dipakai.
+ * One rule. Every matching field is optional, and null means "do not care". A rule
+ * with no matching field at all is rejected by [validate]: it would reply to
+ * everything, which is exactly the flaw that makes comparable apps unusable.
  */
 @Serializable
 data class Rule(
@@ -130,17 +126,17 @@ data class Rule(
     val app: String = "com.whatsapp",
     val chat: Matcher? = null,
     val sender: Matcher? = null,
-    /** Dicocokkan ke [Incoming.senderUri] — satu-satunya jalur ke nomor asli, kalau tersedia. */
+    /** Matched against [Incoming.senderUri]: the only route to a real number, when available. */
     val senderUri: Matcher? = null,
     val text: Matcher? = null,
-    /** null = grup maupun pribadi, true = hanya grup, false = hanya chat pribadi. */
+    /** null = groups and 1:1, true = groups only, false = 1:1 only. */
     val onlyGroups: Boolean? = null,
     val schedule: Schedule? = null,
     val action: Action = Action.REPLY,
     val reply: String = "",
     val delayMinSeconds: Int = 0,
     val delayMaxSeconds: Int = 0,
-    /** Jeda minimum sebelum aturan yang sama boleh membalas chat yang sama lagi. */
+    /** How long before this rule may reply to the same chat again. */
     val cooldownSeconds: Int = 0,
 ) {
     fun matches(incoming: Incoming): Boolean {
@@ -155,35 +151,37 @@ data class Rule(
         return true
     }
 
-    /** Daftar masalah; kosong berarti aturan layak dipakai. */
+    /** Problems found; an empty list means the rule is safe to use. */
     fun validate(): List<String> {
         val problems = mutableListOf<String>()
-        if (id.isBlank()) problems += "id kosong"
-        if (action == Action.REPLY && reply.isBlank()) problems += "aturan '$id' action=reply tapi reply kosong"
-        if (app.isBlank()) problems += "app kosong"
+        if (id.isBlank()) problems += "id is empty"
+        if (action == Action.REPLY && reply.isBlank()) {
+            problems += "rule '$id' has action=reply but an empty reply"
+        }
+        if (app.isBlank()) problems += "app is empty"
         if (action == Action.REPLY &&
             chat == null && sender == null && senderUri == null && text == null && onlyGroups == null
         ) {
-            problems += "aturan '$id' tidak punya satu pun syarat — ini akan membalas SEMUA pesan"
+            problems += "rule '$id' has no condition at all — it would reply to EVERY message"
         }
         problems += schedule?.problems().orEmpty()
-        if (delayMinSeconds < 0 || delayMaxSeconds < 0) problems += "jeda tidak boleh negatif"
-        if (delayMaxSeconds < delayMinSeconds) problems += "delayMaxSeconds lebih kecil dari delayMinSeconds"
-        if (cooldownSeconds < 0) problems += "cooldown tidak boleh negatif"
+        if (delayMinSeconds < 0 || delayMaxSeconds < 0) problems += "delays cannot be negative"
+        if (delayMaxSeconds < delayMinSeconds) problems += "delayMaxSeconds is below delayMinSeconds"
+        if (cooldownSeconds < 0) problems += "cooldown cannot be negative"
         for ((label, matcher) in listOf(
             "chat" to chat, "sender" to sender, "senderUri" to senderUri, "text" to text
         )) {
             if (matcher != null && matcher.mode == MatchMode.REGEX &&
                 runCatching { Regex(matcher.value) }.isFailure
-            ) problems += "pola regex pada '$label' tidak sah"
+            ) problems += "invalid regex pattern on '$label'"
         }
         return problems
     }
 }
 
 /**
- * Kumpulan aturan. Aturan pertama yang cocok yang dipakai; kalau tidak ada yang
- * cocok, hasilnya null — dan **null berarti diam**. Tidak ada balasan cadangan.
+ * A set of rules. The first match wins; when nothing matches the result is null,
+ * and **null means stay silent**. There is no fallback reply.
  */
 @Serializable
 data class RuleSet(val rules: List<Rule> = emptyList()) {
@@ -192,7 +190,7 @@ data class RuleSet(val rules: List<Rule> = emptyList()) {
     fun validate(): List<String> {
         val problems = rules.flatMap { it.validate() }.toMutableList()
         val duplicates = rules.groupBy { it.id }.filterValues { it.size > 1 }.keys
-        if (duplicates.isNotEmpty()) problems += "id ganda: ${duplicates.joinToString()}"
+        if (duplicates.isNotEmpty()) problems += "duplicate ids: ${duplicates.joinToString()}"
         return problems
     }
 
@@ -208,16 +206,16 @@ data class RuleSet(val rules: List<Rule> = emptyList()) {
         fun example() = RuleSet(
             listOf(
                 Rule(
-                    id = "jangan-ganggu-grup-ini",
+                    id = "never-this-group",
                     app = "com.whatsapp",
-                    chat = Matcher(MatchMode.CONTAINS, "Nama Grup Yang Harus Didiamkan"),
+                    chat = Matcher(MatchMode.CONTAINS, "Group To Keep Quiet"),
                     action = Action.IGNORE,
                 ),
                 Rule(
-                    id = "semangat-pagi",
+                    id = "morning-greeting",
                     app = "com.whatsapp",
-                    chat = Matcher(MatchMode.EQUALS, "Nama Grup Persis"),
-                    sender = Matcher(MatchMode.EQUALS, "Nama Pengirim Persis"),
+                    chat = Matcher(MatchMode.EQUALS, "Exact Group Name"),
+                    sender = Matcher(MatchMode.EQUALS, "Exact Sender Name"),
                     text = Matcher(MatchMode.CONTAINS, "semangat pagi"),
                     onlyGroups = true,
                     reply = "Selamat pagi 🙏🏻",

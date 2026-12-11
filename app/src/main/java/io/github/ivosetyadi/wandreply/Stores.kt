@@ -6,7 +6,7 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
-/** Aturan disimpan apa adanya sebagai teks JSON supaya bisa disalin & ditempel. */
+/** Rules are stored verbatim as JSON text so they can be copied and pasted. */
 object RuleStore {
     private const val PREFS = "wandreply"
     private const val KEY = "rules_json"
@@ -24,10 +24,12 @@ object RuleStore {
 }
 
 /**
- * Catatan notifikasi yang terlihat beserta keputusannya. Ini bukan hiasan:
- * aturan dicocokkan dengan **nama tampilan**, dan satu-satunya cara tahu nama
- * persis yang dikirim WhatsApp adalah melihatnya. Hanya di memori, hilang saat
- * proses mati — tidak ada isi chat yang ditulis ke disk.
+ * A record of the notifications seen and what was decided about each. This is not
+ * decoration: rules match on display names, and the only way to learn the exact
+ * strings a messenger sends is to look at them.
+ *
+ * Memory only. It disappears when the process dies, and no message content is
+ * ever written to disk.
  */
 object LogStore {
     private const val CAPACITY = 200

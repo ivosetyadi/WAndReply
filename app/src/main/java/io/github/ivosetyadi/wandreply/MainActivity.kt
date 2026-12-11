@@ -49,13 +49,13 @@ class MainActivity : AppCompatActivity() {
         val raw = views.rulesInput.text.toString()
         val parsed = RuleSet.parse(raw)
         val ruleSet = parsed.getOrElse {
-            showProblems(listOf("JSON tidak bisa dibaca: ${it.message}"))
+            showProblems(listOf("JSON could not be read: ${it.message}"))
             return
         }
         val problems = ruleSet.validate()
         if (problems.isNotEmpty()) {
-            // Aturan bermasalah sengaja TIDAK disimpan. Aturan tanpa syarat akan
-            // membalas segalanya; lebih baik gagal di sini daripada di grup orang.
+            // Faulty rules are deliberately NOT saved. A rule with no conditions
+            // would reply to everything; better to fail here than in someone's group.
             showProblems(problems)
             return
         }

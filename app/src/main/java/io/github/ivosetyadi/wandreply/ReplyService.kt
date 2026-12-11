@@ -1,6 +1,5 @@
 package io.github.ivosetyadi.wandreply
 
-import android.app.Notification
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
@@ -17,16 +16,16 @@ class ReplyService : NotificationListenerService() {
     private val handler = Handler(Looper.getMainLooper())
 
     /**
-     * Notifikasi yang sudah ditangani. Kuncinya memuat isi pesan, jadi pesan
-     * BARU di chat yang sama tetap diproses, sementara notifikasi yang sama
-     * di-posting ulang oleh WhatsApp tidak memicu balasan kedua.
+     * Notifications already dealt with. The key includes the message body, so a
+     * genuinely new message in the same chat is still processed while the same
+     * notification being re-posted does not trigger a second reply.
      *
-     * Benojir menahan kuncinya hanya 750 ms — terlalu pendek untuk menahan
-     * posting ulang. Di sini ditahan [DEDUP_WINDOW_MS].
+     * Comparable apps hold this key for under a second, which is far too short to
+     * absorb a re-post. Here it is held for [DEDUP_WINDOW_MS].
      */
     private val handled = LinkedHashMap<String, Long>()
 
-    /** ruleId + chat -> kapan terakhir dibalas, untuk cooldown. */
+    /** ruleId + chat -> when it last replied, for cooldown. */
     private val lastReply = HashMap<String, Long>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -45,21 +44,22 @@ class ReplyService : NotificationListenerService() {
 
         val describe = buildString {
             append("[${incoming.packageName}] chat=${incoming.chat} sender=${incoming.sender}")
-            append(" grup=${incoming.isGroup} teks=${incoming.text.take(60)}")
-            // Dicetak supaya bisa dibuktikan di perangkat apakah WhatsApp memberi
-            // nomor asli lewat Person.uri, dan apakah shortcutId stabil per chat.
+            append(" group=${incoming.isGroup} text=${incoming.text.take(60)}")
+            // Printed so it can be established on a real device whether WhatsApp
+            // supplies a real number through Person.uri, and whether shortcutId is
+            // stable per chat.
             incoming.senderUri?.let { append(" uri=$it") }
             incoming.shortcutId?.let { append(" shortcut=$it") }
         }
 
         val rule = ruleSet.firstMatch(incoming)
         if (rule == null) {
-            // Jalur diam. Ini bukan kegagalan — ini perilaku normal.
-            LogStore.add("lewat   $describe")
+            // The silent path. This is not a failure; it is the normal outcome.
+            LogStore.add("skip    $describe")
             return
         }
         if (rule.action == Action.IGNORE) {
-            LogStore.add("abaikan '${rule.id}'  $describe")
+            LogStore.add("ignore '${rule.id}'  $describe")
             return
         }
 
@@ -77,7 +77,7 @@ class ReplyService : NotificationListenerService() {
         if (delayMs == 0L) {
             send(sbn, rule, describe)
         } else {
-            LogStore.add("cocok '${rule.id}', tunda ${delayMs / 1000}s  $describe")
+            LogStore.add("match '${rule.id}', waiting ${delayMs / 1000}s  $describe")
             handler.postDelayed({ send(sbn, rule, describe) }, delayMs)
         }
     }
@@ -92,7 +92,7 @@ class ReplyService : NotificationListenerService() {
     private fun send(sbn: StatusBarNotification, rule: Rule, describe: String) {
         val action = Extract.replyAction(sbn)
         if (action == null) {
-            LogStore.add("GAGAL '${rule.id}': notifikasi tidak punya tombol balas  $describe")
+            LogStore.add("FAILED '${rule.id}': notification has no reply action  $describe")
             return
         }
         val inputs = action.remoteInputs ?: return
@@ -104,11 +104,11 @@ class ReplyService : NotificationListenerService() {
 
         val sent = runCatching { action.actionIntent.send(this, 0, intent) }
         if (sent.isSuccess) {
-            LogStore.add("BALAS '${rule.id}' -> \"${rule.reply}\"  $describe")
+            LogStore.add("REPLY '${rule.id}' -> \"${rule.reply}\"  $describe")
         } else {
-            // Penyebab paling lazim: notifikasinya sudah hilang karena chat
-            // dibuka di HP, sehingga PendingIntent-nya tidak berlaku lagi.
-            LogStore.add("GAGAL '${rule.id}': ${sent.exceptionOrNull()?.javaClass?.simpleName}  $describe")
+            // Most likely cause: the notification is gone because the chat was
+            // opened on the phone, so its PendingIntent is no longer valid.
+            LogStore.add("FAILED '${rule.id}': ${sent.exceptionOrNull()?.javaClass?.simpleName}  $describe")
             Log.w(TAG, "reply failed", sent.exceptionOrNull())
         }
     }
@@ -125,11 +125,11 @@ class ReplyService : NotificationListenerService() {
     }
 
     override fun onListenerConnected() {
-        LogStore.add("— layanan tersambung —")
+        LogStore.add("— listener connected —")
     }
 
     override fun onListenerDisconnected() {
-        LogStore.add("— layanan terputus —")
+        LogStore.add("— listener disconnected —")
     }
 
     companion object {
@@ -139,7 +139,7 @@ class ReplyService : NotificationListenerService() {
     }
 }
 
-/** Sakelar induk, terpisah dari aturan supaya bisa dimatikan cepat. */
+/** Master switch, kept apart from the rules so it can be flipped quickly. */
 object Settings {
     private const val PREFS = "wandreply"
     private const val KEY = "enabled"

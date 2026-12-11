@@ -7,20 +7,20 @@ import androidx.core.app.NotificationCompat
 import java.util.Calendar
 
 /**
- * Membaca satu notifikasi menjadi [Incoming].
+ * Turns one notification into an [Incoming].
  *
- * Jalur utamanya adalah MessagingStyle, yang sudah dipakai WhatsApp dan hampir
- * semua messenger modern. Dari situ nama grup, nama pengirim, dan isi pesan
- * datang sebagai kolom terpisah — jadi tidak perlu memotong string
- * "Pengirim: pesan" yang rapuh, dan status grup dibaca dari flag resmi,
- * bukan ditebak dari ada-tidaknya titik dua.
+ * The primary path is MessagingStyle, which WhatsApp and most modern messengers
+ * already use. It hands over the group name, the sender and the message body as
+ * separate fields, so there is no need to split a fragile "Sender: message"
+ * string, and group status comes from an official flag rather than guessing at
+ * the presence of a colon.
  *
- * Dipakai lewat [NotificationCompat], bukan kelas platform: metode statis
- * `extractMessagingStyleFromNotification` hanya ada di versi AndroidX, dan
- * versi itu pula yang menangani perbedaan antar versi Android.
+ * Accessed through [NotificationCompat] rather than the platform class: the
+ * static `extractMessagingStyleFromNotification` only exists in the AndroidX
+ * version, which also smooths over differences between Android releases.
  *
- * Kalau MessagingStyle tidak ada, barulah jatuh ke EXTRA_TITLE/EXTRA_TEXT —
- * dan pada jalur cadangan itu nama pengirim di grup memang tidak tersedia.
+ * When MessagingStyle is absent it falls back to EXTRA_TITLE/EXTRA_TEXT — and on
+ * that fallback path the sender's name inside a group is simply not available.
  */
 object Extract {
 
@@ -30,7 +30,7 @@ object Extract {
 
         val calendar = Calendar.getInstance()
         val minuteOfDay = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-        // Calendar.SUNDAY = 1; ISO memakai Senin = 1 … Minggu = 7.
+        // Calendar.SUNDAY = 1; ISO counts Monday = 1 … Sunday = 7.
         val dayOfWeek = ((calendar.get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1
 
         val onOreo = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
@@ -78,7 +78,7 @@ object Extract {
         )
     }
 
-    /** Action balas-cepat pada notifikasi, kalau ada. */
+    /** The notification's direct-reply action, if it has one. */
     fun replyAction(sbn: StatusBarNotification): Notification.Action? =
         sbn.notification?.actions?.firstOrNull { action ->
             action.remoteInputs?.isNotEmpty() == true

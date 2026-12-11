@@ -8,18 +8,18 @@ import org.junit.Test
 
 private fun incoming(
     app: String = "com.whatsapp",
-    chat: String? = "Grup Pagi",
+    chat: String? = "Morning Group",
     sender: String? = "Budi",
-    text: String? = "semangat pagi semuanya",
+    text: String? = "semangat pagi everyone",
     isGroup: Boolean = true,
     senderUri: String? = null,
     minuteOfDay: Int = 9 * 60,
     dayOfWeek: Int = 1,
 ) = Incoming(app, chat, sender, text, isGroup, senderUri, null, null, minuteOfDay, dayOfWeek)
 
-private val semangatPagi = Rule(
-    id = "semangat-pagi",
-    chat = Matcher(MatchMode.EQUALS, "Grup Pagi"),
+private val morningGreeting = Rule(
+    id = "morning-greeting",
+    chat = Matcher(MatchMode.EQUALS, "Morning Group"),
     sender = Matcher(MatchMode.EQUALS, "Budi"),
     text = Matcher(MatchMode.CONTAINS, "semangat pagi"),
     onlyGroups = true,
@@ -27,66 +27,66 @@ private val semangatPagi = Rule(
 )
 
 class MatcherTest {
-    @Test fun `contains mengabaikan besar kecil huruf`() {
-        assertTrue(Matcher(MatchMode.CONTAINS, "semangat pagi").matches("SEMANGAT PAGI tim"))
+    @Test fun `contains ignores case by default`() {
+        assertTrue(Matcher(MatchMode.CONTAINS, "semangat pagi").matches("SEMANGAT PAGI team"))
     }
 
-    @Test fun `contains bisa dibuat peka huruf`() {
+    @Test fun `contains can be made case sensitive`() {
         assertFalse(Matcher(MatchMode.CONTAINS, "Pagi", ignoreCase = false).matches("pagi"))
     }
 
-    @Test fun `equals tidak cocok untuk sebagian teks`() {
+    @Test fun `equals does not match a substring`() {
         assertFalse(Matcher(MatchMode.EQUALS, "Budi").matches("Budi Santoso"))
     }
 
-    @Test fun `starts dan ends`() {
+    @Test fun `starts and ends`() {
         assertTrue(Matcher(MatchMode.STARTS, "sela").matches("selamat"))
         assertTrue(Matcher(MatchMode.ENDS, "mat").matches("selamat"))
     }
 
-    @Test fun `regex berjalan`() {
+    @Test fun `regex works`() {
         assertTrue(Matcher(MatchMode.REGEX, "^\\+62\\d+$").matches("+6281234567890"))
     }
 
-    @Test fun `regex rusak tidak pernah cocok dan tidak melempar`() {
-        assertFalse(Matcher(MatchMode.REGEX, "[").matches("apa pun"))
+    @Test fun `a broken regex never matches and never throws`() {
+        assertFalse(Matcher(MatchMode.REGEX, "[").matches("anything"))
     }
 
-    @Test fun `input null tidak pernah cocok`() {
+    @Test fun `null input never matches`() {
         assertFalse(Matcher(MatchMode.CONTAINS, "a").matches(null))
     }
 }
 
 class RuleMatchTest {
-    @Test fun `semua syarat terpenuhi`() {
-        assertTrue(semangatPagi.matches(incoming()))
+    @Test fun `every condition satisfied`() {
+        assertTrue(morningGreeting.matches(incoming()))
     }
 
-    @Test fun `pengirim lain tidak memicu`() {
-        assertFalse(semangatPagi.matches(incoming(sender = "Siti")))
+    @Test fun `a different sender does not trigger it`() {
+        assertFalse(morningGreeting.matches(incoming(sender = "Siti")))
     }
 
-    @Test fun `grup lain tidak memicu`() {
-        assertFalse(semangatPagi.matches(incoming(chat = "Grup Lain")))
+    @Test fun `a different group does not trigger it`() {
+        assertFalse(morningGreeting.matches(incoming(chat = "Another Group")))
     }
 
-    @Test fun `kata kunci tidak ada maka tidak memicu`() {
-        assertFalse(semangatPagi.matches(incoming(text = "halo semua")))
+    @Test fun `without the keyword it does not trigger`() {
+        assertFalse(morningGreeting.matches(incoming(text = "hello all")))
     }
 
-    @Test fun `chat pribadi ditolak saat onlyGroups true`() {
-        assertFalse(semangatPagi.matches(incoming(isGroup = false)))
+    @Test fun `a one to one chat is rejected when onlyGroups is true`() {
+        assertFalse(morningGreeting.matches(incoming(isGroup = false)))
     }
 
-    @Test fun `aplikasi lain tidak memicu`() {
-        assertFalse(semangatPagi.matches(incoming(app = "org.telegram.messenger")))
+    @Test fun `another app does not trigger it`() {
+        assertFalse(morningGreeting.matches(incoming(app = "org.telegram.messenger")))
     }
 
-    @Test fun `aturan nonaktif tidak pernah cocok`() {
-        assertFalse(semangatPagi.copy(enabled = false).matches(incoming()))
+    @Test fun `a disabled rule never matches`() {
+        assertFalse(morningGreeting.copy(enabled = false).matches(incoming()))
     }
 
-    @Test fun `cocok lewat nomor di senderUri`() {
+    @Test fun `matching on the number carried in senderUri`() {
         val rule = Rule(
             id = "by-number",
             senderUri = Matcher(MatchMode.CONTAINS, "6281234567890"),
@@ -94,89 +94,89 @@ class RuleMatchTest {
         )
         assertTrue(rule.matches(incoming(senderUri = "tel:+6281234567890")))
         assertFalse(rule.matches(incoming(senderUri = "tel:+628000000000")))
-        // Kalau messenger tidak mengisi uri, aturan berbasis nomor harus diam.
+        // When the messenger supplies no uri, a number-based rule must stay silent.
         assertFalse(rule.matches(incoming(senderUri = null)))
     }
 }
 
 class ScheduleTest {
-    private val rule = semangatPagi.copy(schedule = Schedule(from = "06:00", to = "10:00"))
+    private val rule = morningGreeting.copy(schedule = Schedule(from = "06:00", to = "10:00"))
 
-    @Test fun `di dalam jendela waktu`() {
+    @Test fun `inside the window`() {
         assertTrue(rule.matches(incoming(minuteOfDay = 7 * 60)))
     }
 
-    @Test fun `di luar jendela waktu`() {
+    @Test fun `outside the window`() {
         assertFalse(rule.matches(incoming(minuteOfDay = 14 * 60)))
     }
 
-    @Test fun `jendela melewati tengah malam`() {
-        val malam = Schedule(from = "22:00", to = "06:00")
-        assertTrue(malam.covers(23 * 60, 1))
-        assertTrue(malam.covers(2 * 60, 1))
-        assertFalse(malam.covers(12 * 60, 1))
+    @Test fun `a window crossing midnight`() {
+        val overnight = Schedule(from = "22:00", to = "06:00")
+        assertTrue(overnight.covers(23 * 60, 1))
+        assertTrue(overnight.covers(2 * 60, 1))
+        assertFalse(overnight.covers(12 * 60, 1))
     }
 
-    @Test fun `batasan hari`() {
-        val kerja = Schedule(days = listOf(1, 2, 3, 4, 5))
-        assertTrue(kerja.covers(600, 3))
-        assertFalse(kerja.covers(600, 7))
+    @Test fun `weekday restriction`() {
+        val weekdays = Schedule(days = listOf(1, 2, 3, 4, 5))
+        assertTrue(weekdays.covers(600, 3))
+        assertFalse(weekdays.covers(600, 7))
     }
 }
 
 class RuleSetTest {
-    @Test fun `tanpa aturan yang cocok hasilnya diam`() {
-        assertNull(RuleSet(listOf(semangatPagi)).firstMatch(incoming(text = "halo")))
+    @Test fun `no matching rule means silence`() {
+        assertNull(RuleSet(listOf(morningGreeting)).firstMatch(incoming(text = "hello")))
     }
 
-    @Test fun `aturan pertama yang cocok yang menang`() {
-        val duluan = semangatPagi.copy(id = "duluan", reply = "A")
-        val belakangan = semangatPagi.copy(id = "belakangan", reply = "B")
-        assertEquals("duluan", RuleSet(listOf(duluan, belakangan)).firstMatch(incoming())?.id)
+    @Test fun `the first matching rule wins`() {
+        val earlier = morningGreeting.copy(id = "earlier", reply = "A")
+        val later = morningGreeting.copy(id = "later", reply = "B")
+        assertEquals("earlier", RuleSet(listOf(earlier, later)).firstMatch(incoming())?.id)
     }
 
-    @Test fun `aturan ignore di atas mematikan aturan di bawahnya`() {
-        val kecualikan = Rule(
-            id = "kecualikan",
-            chat = Matcher(MatchMode.EQUALS, "Grup Pagi"),
+    @Test fun `an ignore rule above shuts off the rules below it`() {
+        val exclusion = Rule(
+            id = "exclusion",
+            chat = Matcher(MatchMode.EQUALS, "Morning Group"),
             action = Action.IGNORE,
         )
-        val hasil = RuleSet(listOf(kecualikan, semangatPagi)).firstMatch(incoming())
-        assertEquals(Action.IGNORE, hasil?.action)
+        val result = RuleSet(listOf(exclusion, morningGreeting)).firstMatch(incoming())
+        assertEquals(Action.IGNORE, result?.action)
     }
 
-    @Test fun `aturan tanpa syarat ditolak validasi`() {
-        val problems = Rule(id = "bahaya", reply = "halo").validate()
-        assertTrue(problems.any { it.contains("SEMUA pesan") })
+    @Test fun `a rule with no condition is rejected by validation`() {
+        val problems = Rule(id = "dangerous", reply = "hello").validate()
+        assertTrue(problems.any { it.contains("EVERY message") })
     }
 
-    @Test fun `aturan ignore boleh tanpa teks balasan`() {
+    @Test fun `an ignore rule may omit the reply text`() {
         val problems = Rule(
-            id = "diam",
+            id = "quiet",
             chat = Matcher(MatchMode.EQUALS, "X"),
             action = Action.IGNORE,
         ).validate()
         assertTrue(problems.isEmpty())
     }
 
-    @Test fun `id ganda terdeteksi`() {
-        val problems = RuleSet(listOf(semangatPagi, semangatPagi)).validate()
-        assertTrue(problems.any { it.contains("id ganda") })
+    @Test fun `duplicate ids are detected`() {
+        val problems = RuleSet(listOf(morningGreeting, morningGreeting)).validate()
+        assertTrue(problems.any { it.contains("duplicate ids") })
     }
 
-    @Test fun `jeda terbalik terdeteksi`() {
-        val problems = semangatPagi.copy(delayMinSeconds = 100, delayMaxSeconds = 10).validate()
+    @Test fun `an inverted delay range is detected`() {
+        val problems = morningGreeting.copy(delayMinSeconds = 100, delayMaxSeconds = 10).validate()
         assertTrue(problems.any { it.contains("delayMaxSeconds") })
     }
 
-    @Test fun `contoh bawaan lolos validasi dan bolak balik lewat json`() {
+    @Test fun `the bundled example validates and survives a json round trip`() {
         val example = RuleSet.example()
         assertEquals(emptyList<String>(), example.validate())
         val raw = RuleSet.json.encodeToString(RuleSet.serializer(), example)
         assertEquals(example, RuleSet.parse(raw).getOrThrow())
     }
 
-    @Test fun `json rusak menghasilkan kegagalan bukan lemparan`() {
-        assertTrue(RuleSet.parse("{bukan json}").isFailure)
+    @Test fun `malformed json yields a failure rather than a throw`() {
+        assertTrue(RuleSet.parse("{not json}").isFailure)
     }
 }

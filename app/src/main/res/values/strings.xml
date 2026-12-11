@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">WAndReply</string>
-    <string name="access_grant">Beri akses notifikasi</string>
-    <string name="access_on">Akses notifikasi aktif</string>
-    <string name="access_off">Akses notifikasi BELUM aktif — bot tidak akan jalan</string>
-    <string name="bot_enabled">Bot aktif</string>
-    <string name="rules_label">Aturan (JSON)</string>
-    <string name="save">Simpan</string>
-    <string name="reset_example">Contoh</string>
-    <string name="log_label">Notifikasi terlihat</string>
-    <string name="refresh">Muat ulang</string>
-    <string name="clear">Bersihkan</string>
-    <string name="saved">Aturan tersimpan.</string>
-    <string name="log_empty">Belum ada notifikasi yang terlihat.</string>
+    <string name="access_grant">Grant notification access</string>
+    <string name="access_on">Notification access granted</string>
+    <string name="access_off">Notification access NOT granted - nothing will run</string>
+    <string name="bot_enabled">Replies enabled</string>
+    <string name="rules_label">Rules (JSON)</string>
+    <string name="save">Save</string>
+    <string name="reset_example">Example</string>
+    <string name="log_label">Notifications seen</string>
+    <string name="refresh">Refresh</string>
+    <string name="clear">Clear</string>
+    <string name="saved">Rules saved.</string>
+    <string name="log_empty">No notifications seen yet.</string>
 </resources>

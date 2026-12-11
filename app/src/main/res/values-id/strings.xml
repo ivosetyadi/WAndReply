@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_grant">Beri akses notifikasi</string>
+    <string name="access_on">Akses notifikasi aktif</string>
+    <string name="access_off">Akses notifikasi BELUM aktif - tidak akan jalan</string>
+    <string name="bot_enabled">Balasan aktif</string>
+    <string name="rules_label">Aturan (JSON)</string>
+    <string name="save">Simpan</string>
+    <string name="reset_example">Contoh</string>
+    <string name="log_label">Notifikasi terlihat</string>
+    <string name="refresh">Muat ulang</string>
+    <string name="clear">Bersihkan</string>
+    <string name="saved">Aturan tersimpan.</string>
+    <string name="log_empty">Belum ada notifikasi yang terlihat.</string>
+</resources>
